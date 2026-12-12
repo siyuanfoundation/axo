@@ -993,6 +993,18 @@ func (m tuiModel) View() string {
 		goalPreview := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(m.cfg.Goal, "\r\n", " "), "\n", " "))
 		b.WriteString("  " + m.styles.metaKey.Render("goal") + m.styles.metaVal.Render(goalPreview) + "\n")
 	}
+	if m.cfg.VerificationEnabled() {
+		vLabel := m.cfg.Verify
+		if m.cfg.VerifyScript != "" {
+			if vLabel != "" {
+				vLabel = m.cfg.VerifyScript + " (" + vLabel + ")"
+			} else {
+				vLabel = m.cfg.VerifyScript
+			}
+		}
+		vLabel = fmt.Sprintf("%s  [rounds:%d]", vLabel, m.cfg.VerifyRounds)
+		b.WriteString("  " + m.styles.metaKey.Render("verify") + m.styles.metaVal.Render(vLabel) + "\n")
+	}
 	b.WriteString("\n")
 
 	if m.stage == stageGoalInput {
@@ -1105,7 +1117,11 @@ func (m tuiModel) renderSwarmTable() string {
 		if state == "" {
 			state = "Starting"
 		}
-		rows = append(rows, swarmTableRow{kind: "ax task", name: t.Name, state: state, age: age})
+		kind := "ax task"
+		if strings.HasPrefix(t.Step, "v-") {
+			kind = "verifier"
+		}
+		rows = append(rows, swarmTableRow{kind: kind, name: t.Name, state: state, age: age})
 	}
 	if len(rows) == 0 {
 		return ""
@@ -1137,6 +1153,9 @@ func (m tuiModel) renderSwarmTable() string {
 			case 1:
 				if r.kind == "worker" {
 					return m.styles.workerName.Padding(0, 1)
+				}
+				if r.kind == "verifier" {
+					return m.styles.warnIcon.Padding(0, 1)
 				}
 				return m.styles.swarmName.Padding(0, 1)
 			case 2:

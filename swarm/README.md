@@ -160,6 +160,36 @@ ax-swarm \
 | `--agy-bin` | `$AGY_BIN` / `agy` | Path to `agy` CLI binary |
 | `--color` | `auto` | Color output: `auto`, `always`, `never` (respects `NO_COLOR`) |
 | `--dry-run` | `false` | Print the Workspace manifest, `agy` command, and `/swarm` prompt without creating AX resources or launching `agy` |
+| `--verify` | | Verification command/criteria run inside a clean isolated verifier AX Task for each candidate |
+| `--verify-script` | | Local verification script piped into each isolated verifier Task over `ax ssh` (hidden from workers) |
+| `--verify-rounds` | `2` | Maximum explore → verify → prune → refine rounds when `--verify` or `--verify-script` is set |
+| `--verify-gateway` | *(none)* | Optional AX Gateway for verifier Tasks (default: zero external egress) |
+
+### Isolated Verification & Path Pruning (`--verify` / `verify-task`)
+
+![ax-swarm verified hill-climbing demo](assets/demo-verify.gif)
+
+Pass `--verify <cmd>` or `--verify-script <local-file>` to run baseline clean-environment verification without any AX API changes:
+
+```bash
+ax-swarm \
+  --name podsched-demo \
+  --workspace-config examples/podsched/workspace.json \
+  --verify-script examples/podsched/verify.py \
+  --verify-rounds 2 \
+  --parallel 6 \
+  "Optimize podsched/scheduler.py to minimize total nodes used across multi-dimensional CPU/memory/GPU + anti-affinity workloads within 1.0s."
+```
+
+You can also invoke the baseline verifier standalone against any running worker AX Task:
+
+```bash
+ax-swarm verify-task \
+  --worker podsched-demo-r1-node \
+  --workspace podsched-demo \
+  --name podsched-demo-v-r1-node \
+  --verify-script examples/podsched/verify.py
+```
 
 ### Workspace Config
 

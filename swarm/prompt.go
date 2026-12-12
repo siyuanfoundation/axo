@@ -59,7 +59,11 @@ func BuildSwarmPrompt(cfg Config, axBaseCmd string) string {
 	b.WriteString("## Mandatory Swarm Execution & Task Control Rules\n\n")
 	b.WriteString("1. **The swarm controls all AX task execution.** Plan the work, decompose it into independent parallel workstreams, spawn swarm agents concurrently, and have the swarm directly create, resume, execute commands inside, inspect, suspend, retry, and delete AX Tasks via the `ax` CLI.\n")
 	fmt.Fprintf(&b, "2. **Single Workspace and single Gateway per swarm.** Every AX Task in this swarm MUST reuse the single pre-provisioned Workspace (`%s`) and single pre-provisioned Gateway (`%s`). NEVER create, modify, or delete `Workspace` or `Gateway` resources (`kind: Workspace` or `kind: Gateway`); only create and control `kind: Task` resources.\n", cfg.Name, cfg.Name)
-	b.WriteString("3. **Run ALL substantive work inside AX Tasks, never on the local host.** Do not inspect, build, test, or modify local host files to answer the goal. Local shell calls must only invoke `ax` commands to control AX Tasks. Every exploration, file read, build, test, or experiment must execute inside an AX Task's `/workspace` via `ax ssh`.\n")
+	b.WriteString("3. **Run ALL substantive work inside AX Tasks, never on the local host.** Do not inspect, build, test, or modify local host files to answer the goal. Local shell calls must only invoke `ax` commands to control AX Tasks")
+	if cfg.VerificationEnabled() {
+		b.WriteString(" and `verify-task` to run isolated verification")
+	}
+	b.WriteString(". Every exploration, file read, build, test, or experiment must execute inside an AX Task's `/workspace` via `ax ssh`.\n")
 	fmt.Fprintf(&b, "4. **Pass AX control details to every swarm worker.** Spawned swarm agents do not automatically inherit this initial prompt. Whenever delegating work to a swarm agent, include the exact base `ax` command (`%s`), the single shared Workspace and Gateway name (`%s` — tell them NOT to create new Workspaces or Gateways), its assigned unique AX Task name (`%s-<step>`), and copy the one-shot \"create and start\" command and the batched `ssh` guidance from the reference below into its brief so it starts its task in a single shell call.\n", axBaseCmd, cfg.Name, cfg.Name)
 	fmt.Fprintf(&b, "5. **Strict task naming.** Name every AX Task `%s-<step>`, where `<step>` uses only lowercase letters, digits, and `-`, starts with a letter, is at most 24 characters long, and is unique across the run. Keeping this prefix lets `ax-swarm` clean up any leftover tasks automatically.\n", cfg.Name)
 	fmt.Fprintf(&b, "6. **Parallelism and isolation.** Fan out independent files, components, hypotheses, or checks across parallel swarm agents, up to %d concurrent AX Tasks. Each AX Task receives its own isolated copy of `/workspace` from the single shared Workspace snapshot; filesystem changes in one task are not visible in other tasks. Share results and coordinate fan-in through the swarm.\n", cfg.Parallel)
@@ -128,7 +132,74 @@ func BuildSwarmPrompt(cfg Config, axBaseCmd string) string {
 	fmt.Fprintf(&b, "%s delete task %s-<step>\n", axBaseCmd, cfg.Name)
 	b.WriteString("```\n\n")
 
+	if cfg.VerificationEnabled() {
+		writeVerificationSection(&b, cfg)
+	}
+
 	b.WriteString("Finish by synthesizing the evidence gathered from the AX Tasks into a clear, well-supported answer for the user.\n")
 
 	return b.String()
+}
+
+func buildVerifyTaskCommandTemplate(cfg Config) string {
+	bin := cfg.SelfBin
+	if bin == "" {
+		bin = "ax-swarm"
+	}
+	parts := []string{
+		shellQuote(bin),
+		"verify-task",
+		"--worker", fmt.Sprintf("%s-<step>", cfg.Name),
+		"--workspace", cfg.Name,
+		"--name", fmt.Sprintf("%s-v-<step>", cfg.Name),
+		"--atespace", cfg.Atespace,
+	}
+	if cfg.KubeContext != "" {
+		parts = append(parts, "--context", shellQuote(cfg.KubeContext))
+	}
+	if cfg.Server != "" {
+		parts = append(parts, "--server", shellQuote(cfg.Server))
+	}
+	if cfg.AXBin != "" {
+		parts = append(parts, "--ax-bin", shellQuote(cfg.AXBin))
+	}
+	if cfg.VerifyGateway != "" {
+		parts = append(parts, "--gateway", cfg.VerifyGateway)
+	}
+	if cfg.VerifyScript != "" {
+		parts = append(parts, "--verify-script", shellQuote(cfg.VerifyScript))
+	}
+	if cfg.Keep {
+		parts = append(parts, "--keep")
+	}
+	if cfg.Verify != "" {
+		parts = append(parts, "--", cfg.Verify)
+	}
+	return strings.Join(parts, " ")
+}
+
+func writeVerificationSection(b *strings.Builder, cfg Config) {
+	b.WriteString("## Isolated Verification & Path Pruning\n\n")
+	b.WriteString("Verification is enabled for this swarm. Do not rely on a worker's self-reported results as final evidence: every candidate must be judged by an independent verifier AX Task that starts from the clean shared Workspace, receives only the candidate's `git diff` over `ax ssh`, and runs in isolation")
+	if cfg.VerifyGateway == "" {
+		b.WriteString(" with **no Gateway (zero external egress)**")
+	} else {
+		fmt.Fprintf(b, " behind Gateway `%s`", cfg.VerifyGateway)
+	}
+	b.WriteString(".\n\n")
+
+	b.WriteString("### Verification Command\n\n")
+	b.WriteString("Run this single command to verify any candidate AX Task `<swarm>-<step>`. It exports the worker's diff over `ax ssh`, boots a fresh verifier Task named `<swarm>-v-<step>`, applies the patch, runs the verification criteria, prints the verdict, and cleans up the verifier Task:\n\n")
+	b.WriteString("```bash\n")
+	b.WriteString(buildVerifyTaskCommandTemplate(cfg))
+	b.WriteString("\n```\n\n")
+	if cfg.VerifyScript != "" {
+		b.WriteString("The verification script is piped into the verifier Task at verify time; workers do not have access to it inside `/workspace`.\n\n")
+	}
+
+	b.WriteString("### Iterative Exploration, Pruning, and Next-Round Seeding\n\n")
+	fmt.Fprintf(b, "- **Up to %d rounds (bounded by `--parallel %d`).** Choose how many distinct approaches to explore in parallel within the concurrency limit, and verify each candidate with `verify-task`.\n", cfg.VerifyRounds, cfg.Parallel)
+	b.WriteString("- **Prune losing paths.** Compare verifier outputs across candidates. Delete AX Tasks for failing or dominated candidates so only the strongest candidate(s) survive.\n")
+	b.WriteString("- **Seed the next round without task forking.** AX cannot fork a task snapshot yet. If another round is needed to beat the target or improve on the best candidate, start fresh worker AX Tasks from the shared Workspace and pass the winning candidate's approach, verifier feedback, and exported diff into their briefs (applying the winning patch inside the new worker Task if building directly on top of it), then verify the new candidates with `verify-task`.\n")
+	b.WriteString("- **Report full verification lineage.** In the final answer, summarize each round's candidates, their verifier verdicts/scores, which paths were pruned and why, and the final verified winning diff.\n\n")
 }

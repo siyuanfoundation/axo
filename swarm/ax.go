@@ -217,6 +217,16 @@ func (a *AX) Delete(ctx context.Context, kind, name string) error {
 	return err
 }
 
+// SSH runs a command inside a Running AX Task via `ax ssh <task> -- <cmd...>`,
+// optionally piping stdin, and returns raw stdout, stderr, and any exec error.
+func (a *AX) SSH(ctx context.Context, task string, stdin []byte, cmd ...string) (string, string, error) {
+	args := make([]string, 0, len(a.BaseArgs())+3+len(cmd))
+	args = append(args, a.BaseArgs()...)
+	args = append(args, "ssh", task, "--")
+	args = append(args, cmd...)
+	return a.Runner.Run(ctx, a.Bin, args, stdin)
+}
+
 func parseTableColumn(out, name, col string) string {
 	lines := nonEmptyLines(out)
 	if len(lines) < 2 {

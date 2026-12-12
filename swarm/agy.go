@@ -70,6 +70,9 @@ func agyPermissionRules(cfg Config) []string {
 	if cfg.AXBin != "" {
 		add("command(" + cfg.AXBin + ")")
 	}
+	if cfg.VerificationEnabled() && cfg.SelfBin != "" {
+		add("command(" + cfg.SelfBin + ")")
+	}
 	for _, r := range cfg.AllowRules {
 		add(r)
 	}

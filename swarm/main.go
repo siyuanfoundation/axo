@@ -80,6 +80,17 @@ type Config struct {
 	// WorkspaceSpec is the parsed spec from Workspace or WorkspaceConfig.
 	// Image is its profile.image, or the default image when unset.
 	WorkspaceSpec map[string]any
+	// Verification settings (baseline isolated verifier Task, no AX API changes).
+	Verify        string
+	VerifyScript  string
+	VerifyRounds  int
+	VerifyGateway string
+	SelfBin       string
+}
+
+// VerificationEnabled reports whether baseline isolated verification is active.
+func (c Config) VerificationEnabled() bool {
+	return c.Verify != "" || c.VerifyScript != ""
 }
 
 type stringSliceFlag []string
@@ -272,6 +283,10 @@ Environment:
 	fs.BoolVar(&cfg.DryRun, "dry-run", false, "print the Workspace manifest, agy command, and /swarm prompt without creating AX resources or launching agy")
 	fs.BoolVar(&cfg.AutoResume, "auto-resume", true, "automatically resume newly created swarm tasks that are waiting in Suspended")
 	fs.Var(&allowRules, "allow", "extra agy permission rule allowed for this run only, e.g. 'mcp(server/*)' or 'read_url(github.com)' (repeatable)")
+	fs.StringVar(&cfg.Verify, "verify", "", "verification command/criteria run inside a clean isolated verifier AX Task for each candidate")
+	fs.StringVar(&cfg.VerifyScript, "verify-script", "", "path to a local verification script piped into each isolated verifier Task over ax ssh (hidden from workers)")
+	fs.IntVar(&cfg.VerifyRounds, "verify-rounds", 2, "maximum explore -> verify -> prune -> refine rounds when --verify or --verify-script is set")
+	fs.StringVar(&cfg.VerifyGateway, "verify-gateway", "", "optional AX Gateway for verifier Tasks (default: none / zero egress)")
 
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
@@ -396,6 +411,34 @@ func validateConfig(cfg *Config, axRoot string) error {
 	if cfg.AgyBin == "" || hasControlChars(cfg.AgyBin) {
 		return fmt.Errorf("--agy-bin %q is invalid", cfg.AgyBin)
 	}
+	if cfg.VerifyRounds < 1 {
+		return fmt.Errorf("--verify-rounds must be at least 1")
+	}
+	if cfg.VerifyGateway != "" && !atespaceRe.MatchString(cfg.VerifyGateway) {
+		return fmt.Errorf("--verify-gateway %q must be a valid AX Gateway name", cfg.VerifyGateway)
+	}
+	if cfg.VerifyScript != "" {
+		expanded := expandHome(cfg.VerifyScript)
+		info, err := os.Stat(expanded)
+		if err != nil {
+			return fmt.Errorf("--verify-script: %w", err)
+		}
+		if info.IsDir() {
+			return fmt.Errorf("--verify-script %q is a directory", cfg.VerifyScript)
+		}
+		if abs, err := filepath.Abs(expanded); err == nil {
+			cfg.VerifyScript = abs
+		} else {
+			cfg.VerifyScript = expanded
+		}
+	}
+	if cfg.VerificationEnabled() && cfg.SelfBin == "" {
+		if exe, err := os.Executable(); err == nil && exe != "" {
+			cfg.SelfBin = exe
+		} else {
+			cfg.SelfBin = "ax-swarm"
+		}
+	}
 	return nil
 }
 
@@ -473,6 +516,9 @@ func parseWorkspaceSpec(data []byte) (map[string]any, error) {
 }
 
 func run(args []string, stdin *os.File, stdout, stderr *os.File) int {
+	if len(args) > 0 && args[0] == "verify-task" {
+		return runVerifyTask(args[1:], stdout, stderr)
+	}
 	axRoot := defaultAXRoot()
 	cfg, err := parseArgs(args, axRoot, stderr)
 	if err != nil {
