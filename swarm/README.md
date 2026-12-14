@@ -160,8 +160,8 @@ ax-swarm \
 | `--agy-bin` | `$AGY_BIN` / `agy` | Path to `agy` CLI binary |
 | `--color` | `auto` | Color output: `auto`, `always`, `never` (respects `NO_COLOR`) |
 | `--dry-run` | `false` | Print the Workspace manifest, `agy` command, and `/swarm` prompt without creating AX resources or launching `agy` |
-| `--verify` | | Verification command/criteria run inside a clean isolated verifier AX Task for each candidate |
-| `--verify-script` | | Local verification script piped into each isolated verifier Task over `ax ssh` (hidden from workers) |
+| `--verify` | | Verification shell command run via `sh -lc "cd /workspace && <cmd>"` inside a clean isolated verifier AX Task for each candidate (also overrides the interpreter when paired with `--verify-script`) |
+| `--verify-script` | | Local verification script piped into each isolated verifier Task over `ax ssh` stdin (hidden from workers; runs via `python3 -` for `.py`, `sh -s` otherwise, or stdin to `--verify` if both are set) |
 | `--verify-rounds` | `2` | Maximum explore → verify → prune → refine rounds when `--verify` or `--verify-script` is set |
 | `--verify-gateway` | *(none)* | Optional AX Gateway for verifier Tasks (default: zero external egress) |
 
@@ -170,6 +170,10 @@ ax-swarm \
 ![ax-swarm verified hill-climbing demo](assets/demo-verify.gif)
 
 Pass `--verify <cmd>` or `--verify-script <local-file>` to run baseline clean-environment verification without any AX API changes:
+
+- `--verify "<cmd>"` runs `sh -lc "cd /workspace && <cmd>"` inside the clean verifier Task (e.g. `go test ./...`, `pytest`, `npm test`).
+- `--verify-script <file>` pipes the local file over `ax ssh` stdin into `python3 -` if `<file>` ends in `.py`, or `sh -s` otherwise.
+- Passing both `--verify-script <file>` and `--verify "<cmd>"` pipes `<file>` to stdin of `sh -lc "cd /workspace && <cmd>"` to override the interpreter (e.g. `--verify-script check.rb --verify "ruby -"`).
 
 ```bash
 ax-swarm \

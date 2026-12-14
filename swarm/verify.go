@@ -80,7 +80,9 @@ func parseVerifyTaskArgs(args []string, axRoot string, stderr io.Writer) (Verify
 Baseline clean-environment verifier (no AX API changes):
   1. Exports the candidate patch from --worker over ax ssh (git diff --binary HEAD).
   2. Creates and resumes a fresh AX Task from --workspace (zero egress by default).
-  3. Applies the patch via ax ssh git apply and runs --verify-script or <verify-cmd>.
+  3. Applies the patch via ax ssh git apply and runs --verify-script (via python3 -
+     for .py, sh -s otherwise, or piped to stdin of <verify-cmd> if both are set)
+     or <verify-cmd> via sh -lc "cd /workspace && <verify-cmd>".
   4. Deletes the verifier Task on exit (unless --keep is set) and exits with the check's exit code.
 
 Flags:
@@ -96,8 +98,8 @@ Flags:
 	fs.StringVar(&cfg.KubeContext, "context", "", "kubeconfig context (default: active context)")
 	fs.StringVar(&cfg.Server, "server", strings.TrimSpace(os.Getenv("AX_SERVER")), "AX API server address")
 	fs.StringVar(&cfg.AXBin, "ax-bin", defaultAXBin(axRoot), "path to ax CLI binary")
-	fs.StringVar(&cfg.VerifyScript, "verify-script", "", "path to a local verification script piped into the verifier Task over ax ssh")
-	fs.StringVar(&cfg.VerifyCmd, "cmd", "", "verification shell command to run inside /workspace (alternative to trailing args)")
+	fs.StringVar(&cfg.VerifyScript, "verify-script", "", "path to a local verification script piped over ax ssh stdin (runs via python3 - for .py, sh -s otherwise, or stdin to --cmd/<verify-cmd>)")
+	fs.StringVar(&cfg.VerifyCmd, "cmd", "", "verification shell command run via sh -lc in /workspace (alternative to trailing args; overrides --verify-script interpreter when both are set)")
 	fs.StringVar(&cfg.SavePatch, "save-patch", "", "optional local file path to save the exported worker patch")
 	fs.BoolVar(&cfg.Keep, "keep", false, "keep the verifier Task after verification completes")
 	fs.Var(&timeout, "timeout", "verification timeout as Go duration or seconds")
