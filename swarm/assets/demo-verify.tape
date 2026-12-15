@@ -20,7 +20,7 @@ Set Padding 20
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 35ms
 Set Framerate 15
-Set PlaybackSpeed 12
+Set PlaybackSpeed 6
 
 Hide
 Type "export PATH=$HOME/go/bin:$HOME/.gemini/bin:$PATH PS1='$ ' && clear"
