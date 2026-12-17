@@ -284,7 +284,7 @@ Environment:
 	fs.BoolVar(&cfg.AutoResume, "auto-resume", true, "automatically resume newly created swarm tasks that are waiting in Suspended")
 	fs.Var(&allowRules, "allow", "extra agy permission rule allowed for this run only, e.g. 'mcp(server/*)' or 'read_url(github.com)' (repeatable)")
 	fs.StringVar(&cfg.Verify, "verify", "", "verification shell command run in /workspace inside each isolated verifier AX Task (also overrides the interpreter when paired with --verify-script)")
-	fs.StringVar(&cfg.VerifyScript, "verify-script", "", "local verification script passed via verifier Task spec.config (hidden from workers; runs via python3 for .py, sh otherwise, or stdin to --verify)")
+	fs.StringVar(&cfg.VerifyScript, "verify-script", "", "local verification script piped over ax ssh stdin into each verifier Task (hidden from workers; runs via python3 - for .py, sh -s otherwise, or stdin to --verify)")
 	fs.IntVar(&cfg.VerifyRounds, "verify-rounds", 2, "maximum explore -> verify -> prune -> refine rounds when --verify or --verify-script is set")
 	fs.StringVar(&cfg.VerifyGateway, "verify-gateway", "", "optional AX Gateway for verifier Tasks (default: none / zero egress)")
 

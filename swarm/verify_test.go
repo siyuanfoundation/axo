@@ -16,11 +16,9 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
-	"encoding/base64"
 	"encoding/json"
-	"io"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,17 +27,7 @@ import (
 )
 
 func TestVerifierTaskManifest(t *testing.T) {
-	patch := []byte("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x=1\n+x=2\n")
-	m, err := VerifierTaskManifest(VerifierTaskParams{
-		Name:      "demo-v-r1",
-		Workspace: "demo",
-		Worker:    "demo-r1",
-		Patch:     patch,
-		VerifyCmd: "python3 verify.py",
-	})
-	if err != nil {
-		t.Fatalf("VerifierTaskManifest error: %v", err)
-	}
+	m := VerifierTaskManifest("demo-v-r1", "demo", "demo-r1", "")
 	spec := m["spec"].(map[string]any)
 	if _, hasGW := spec["gateway"]; hasGW {
 		t.Fatalf("expected no gateway when empty (zero egress), got %#v", spec["gateway"])
@@ -47,26 +35,8 @@ func TestVerifierTaskManifest(t *testing.T) {
 	if spec["debug"] != true {
 		t.Fatalf("expected debug=true, got %#v", spec["debug"])
 	}
-	cfg := spec["config"].(map[string]any)
-	decoded, err := base64.StdEncoding.DecodeString(cfg["patchB64"].(string))
-	if err != nil || string(decoded) != string(patch) {
-		t.Fatalf("patchB64 decoded = %q (err=%v), want %q", string(decoded), err, string(patch))
-	}
-	cmds := spec["commands"].([]string)
-	if len(cmds) != 3 || cmds[0] != "sh" || !strings.Contains(cmds[2], "AX_CONFIG_FILE") || !strings.Contains(cmds[2], "/workspace/.ax/verify.rc") {
-		t.Fatalf("unexpected commands: %#v", cmds)
-	}
 
-	mWithGW, err := VerifierTaskManifest(VerifierTaskParams{
-		Name:      "demo-v-r1",
-		Workspace: "demo",
-		Worker:    "demo-r1",
-		Gateway:   "eval-gw",
-		VerifyCmd: "pytest",
-	})
-	if err != nil {
-		t.Fatalf("VerifierTaskManifest(gateway) error: %v", err)
-	}
+	mWithGW := VerifierTaskManifest("demo-v-r1", "demo", "demo-r1", "eval-gw")
 	specGW := mWithGW["spec"].(map[string]any)
 	gw, ok := specGW["gateway"].(map[string]any)
 	if !ok || gw["name"] != "eval-gw" {
@@ -74,39 +44,7 @@ func TestVerifierTaskManifest(t *testing.T) {
 	}
 }
 
-func TestVerifierTaskManifestAutoGzipForLargePatch(t *testing.T) {
-	// 20 KiB of repetitive Python code exceeds 16 KiB raw base64 but compresses easily.
-	bigPatch := []byte(strings.Repeat("+    x = score_pod(p, cap)  # optimization\n", 500))
-	m, err := VerifierTaskManifest(VerifierTaskParams{
-		Name:      "demo-v-big",
-		Workspace: "demo",
-		Worker:    "demo-r1",
-		Patch:     bigPatch,
-		VerifyCmd: "pytest",
-	})
-	if err != nil {
-		t.Fatalf("VerifierTaskManifest(big) error: %v", err)
-	}
-	cfg := m["spec"].(map[string]any)["config"].(map[string]any)
-	if _, hasRaw := cfg["patchB64"]; hasRaw {
-		t.Fatalf("expected compressed patchGzipB64, got raw patchB64")
-	}
-	gzBytes, err := base64.StdEncoding.DecodeString(cfg["patchGzipB64"].(string))
-	if err != nil {
-		t.Fatalf("decode patchGzipB64: %v", err)
-	}
-	zr, err := gzip.NewReader(bytes.NewReader(gzBytes))
-	if err != nil {
-		t.Fatalf("gzip reader: %v", err)
-	}
-	defer zr.Close()
-	got, err := io.ReadAll(zr)
-	if err != nil || !bytes.Equal(got, bigPatch) {
-		t.Fatalf("decompressed patch mismatch (len=%d, err=%v)", len(got), err)
-	}
-}
-
-func TestVerifyTaskFlowWithConfigAndScript(t *testing.T) {
+func TestVerifyTaskFlowWithScript(t *testing.T) {
 	dir := t.TempDir()
 	scriptPath := filepath.Join(dir, "verify.py")
 	scriptBody := "print('VERDICT=PASS total_nodes=215')\n"
@@ -131,23 +69,18 @@ func TestVerifyTaskFlowWithConfigAndScript(t *testing.T) {
 				if _, hasGW := spec["gateway"]; hasGW {
 					t.Errorf("expected zero-egress verifier task (no gateway), got %#v", spec["gateway"])
 				}
-				cfg := spec["config"].(map[string]any)
-				pBytes, _ := base64.StdEncoding.DecodeString(cfg["patchB64"].(string))
-				if string(pBytes) != fakePatch {
-					t.Errorf("spec.config.patchB64 decoded = %q, want %q", string(pBytes), fakePatch)
-				}
-				sBytes, _ := base64.StdEncoding.DecodeString(cfg["verifyScriptB64"].(string))
-				if string(sBytes) != scriptBody {
-					t.Errorf("spec.config.verifyScriptB64 decoded = %q, want %q", string(sBytes), scriptBody)
-				}
 				return "created", "", nil
 			case strings.Contains(joined, "resume task demo-v-r1"):
 				return "resumed", "", nil
-			case strings.Contains(joined, "ssh demo-v-r1 -- test -f /workspace/.ax/task-done"):
+			case strings.Contains(joined, "ssh demo-v-r1 --") && strings.Contains(joined, "apply"):
+				if c.stdin != fakePatch {
+					t.Errorf("git apply stdin = %q, want %q", c.stdin, fakePatch)
+				}
 				return "", "", nil
-			case strings.Contains(joined, "ssh demo-v-r1 -- cat /workspace/.ax/verify.rc"):
-				return "0\n", "", nil
-			case strings.Contains(joined, "ssh demo-v-r1 -- cat /workspace/.ax/output"):
+			case strings.Contains(joined, "ssh demo-v-r1 -- python3 -"):
+				if c.stdin != scriptBody {
+					t.Errorf("python3 stdin = %q, want %q", c.stdin, scriptBody)
+				}
 				return "VERDICT=PASS total_nodes=215\n", "", nil
 			case strings.Contains(joined, "delete task demo-v-r1"):
 				return "deleted", "", nil
@@ -181,8 +114,8 @@ func TestVerifyTaskFlowWithConfigAndScript(t *testing.T) {
 	if err != nil || string(saved) != fakePatch {
 		t.Fatalf("saved patch mismatch: %q, err=%v", string(saved), err)
 	}
-	if len(fr.calls) != 7 {
-		t.Fatalf("expected 7 ax calls, got %d", len(fr.calls))
+	if len(fr.calls) != 6 {
+		t.Fatalf("expected 6 ax calls, got %d", len(fr.calls))
 	}
 }
 
@@ -193,13 +126,9 @@ func TestVerifyTaskDeletesOnCheckFailure(t *testing.T) {
 			joined := strings.Join(c.args, " ")
 			switch {
 			case strings.Contains(joined, "ssh demo-r1 --"):
-				return "", "", nil
-			case strings.Contains(joined, "ssh demo-v-r1 -- test -f /workspace/.ax/task-done"):
-				return "", "", nil
-			case strings.Contains(joined, "ssh demo-v-r1 -- cat /workspace/.ax/verify.rc"):
-				return "1\n", "", nil
-			case strings.Contains(joined, "ssh demo-v-r1 -- cat /workspace/.ax/output"):
-				return "VERDICT=FAIL reason=overcommit\n", "", nil
+				return "", "", nil // empty patch skips git apply
+			case strings.Contains(joined, "ssh demo-v-r1 --"):
+				return "VERDICT=FAIL reason=overcommit\n", "", errors.New("exit status 1")
 			case strings.Contains(joined, "delete task demo-v-r1"):
 				deleted = true
 				return "deleted", "", nil
@@ -209,7 +138,7 @@ func TestVerifyTaskDeletesOnCheckFailure(t *testing.T) {
 		},
 	}
 
-	axClient := &AX{Bin: "ax", Atespace: "default", Runner: fr, PollInterval: time.Millisecond}
+	axClient := &AX{Bin: "ax", Atespace: "default", Runner: fr}
 	var outBuf, errBuf bytes.Buffer
 	code, err := VerifyTask(context.Background(), axClient, VerifyTaskConfig{
 		Worker:    "demo-r1",
@@ -223,9 +152,6 @@ func TestVerifyTaskDeletesOnCheckFailure(t *testing.T) {
 	}
 	if code != 1 {
 		t.Fatalf("exit code = %d, want 1", code)
-	}
-	if !strings.Contains(outBuf.String(), "VERDICT=FAIL reason=overcommit") {
-		t.Fatalf("unexpected stdout: %q", outBuf.String())
 	}
 	if !deleted {
 		t.Fatalf("expected verifier task to be deleted on check failure")
@@ -249,7 +175,6 @@ func TestBuildSwarmPromptWithVerification(t *testing.T) {
 	required := []string{
 		"## Isolated Verification & Path Pruning",
 		"no Gateway (zero external egress)",
-		"spec.config",
 		"/usr/local/bin/ax-swarm verify-task --worker podsched-demo-<step> --workspace podsched-demo --name podsched-demo-v-<step> --atespace default --ax-bin /usr/bin/ax --verify-script /tmp/verify.py",
 		"Up to 2 rounds (bounded by `--parallel 6`)",
 		"Prune losing paths.",

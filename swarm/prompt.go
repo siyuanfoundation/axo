@@ -180,7 +180,7 @@ func buildVerifyTaskCommandTemplate(cfg Config) string {
 
 func writeVerificationSection(b *strings.Builder, cfg Config) {
 	b.WriteString("## Isolated Verification & Path Pruning\n\n")
-	b.WriteString("Verification is enabled for this swarm. Do not rely on a worker's self-reported results as final evidence: every candidate must be judged by an independent verifier AX Task that starts from the clean shared Workspace, receives only the candidate's `git diff` via `Task.spec.config` (`$AX_CONFIG_FILE`), and runs in isolation")
+	b.WriteString("Verification is enabled for this swarm. Do not rely on a worker's self-reported results as final evidence: every candidate must be judged by an independent verifier AX Task that starts from the clean shared Workspace, receives only the candidate's `git diff` over `ax ssh`, and runs in isolation")
 	if cfg.VerifyGateway == "" {
 		b.WriteString(" with **no Gateway (zero external egress)**")
 	} else {
@@ -189,12 +189,12 @@ func writeVerificationSection(b *strings.Builder, cfg Config) {
 	b.WriteString(".\n\n")
 
 	b.WriteString("### Verification Command\n\n")
-	b.WriteString("Run this single command to verify any candidate AX Task `<swarm>-<step>`. It exports the worker's diff over `ax ssh`, passes the patch to a fresh verifier Task named `<swarm>-v-<step>` via `spec.config` (`$AX_CONFIG_FILE`), runs the verification criteria inside `spec.commands`, waits for `/workspace/.ax/task-done`, prints the verdict, and cleans up the verifier Task:\n\n")
+	b.WriteString("Run this single command to verify any candidate AX Task `<swarm>-<step>`. It exports the worker's diff over `ax ssh`, boots a fresh verifier Task named `<swarm>-v-<step>`, applies the patch, runs the verification criteria, prints the verdict, and cleans up the verifier Task:\n\n")
 	b.WriteString("```bash\n")
 	b.WriteString(buildVerifyTaskCommandTemplate(cfg))
 	b.WriteString("\n```\n\n")
 	if cfg.VerifyScript != "" {
-		b.WriteString("The verification script is embedded in the verifier Task's `spec.config` at verify time; workers do not have access to it inside `/workspace`.\n\n")
+		b.WriteString("The verification script is piped into the verifier Task at verify time; workers do not have access to it inside `/workspace`.\n\n")
 	}
 
 	b.WriteString("### Iterative Exploration, Pruning, and Next-Round Seeding\n\n")
