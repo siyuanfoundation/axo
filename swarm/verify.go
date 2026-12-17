@@ -380,7 +380,7 @@ func VerifyTask(ctx context.Context, ax *AX, cfg VerifyTaskConfig, stdout, stder
 	if err != nil {
 		return 2, fmt.Errorf("build verifier manifest %s: %w", cfg.Name, err)
 	}
-	if err := ax.Apply(ctx, manifest); err != nil {
+	if err := ax.Create(ctx, manifest); err != nil {
 		return 2, fmt.Errorf("create verifier task %s: %w", cfg.Name, err)
 	}
 	if !cfg.Keep {

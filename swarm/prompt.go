@@ -65,7 +65,7 @@ func BuildSwarmPrompt(cfg Config, axBaseCmd string) string {
 	}
 	b.WriteString(". Every exploration, file read, build, test, or experiment must execute inside an AX Task's `/workspace` via `ax ssh`.\n")
 	fmt.Fprintf(&b, "4. **Pass AX control details to every swarm worker.** Spawned swarm agents do not automatically inherit this initial prompt. Whenever delegating work to a swarm agent, include the exact base `ax` command (`%s`), the single shared Workspace and Gateway name (`%s` — tell them NOT to create new Workspaces or Gateways), its assigned unique AX Task name (`%s-<step>`), and copy the one-shot \"create and start\" command and the batched `ssh` guidance from the reference below into its brief so it starts its task in a single shell call.\n", axBaseCmd, cfg.Name, cfg.Name)
-	fmt.Fprintf(&b, "5. **Strict task naming.** Name every AX Task `%s-<step>`, where `<step>` uses only lowercase letters, digits, and `-`, starts with a letter, is at most 24 characters long, and is unique across the run. Keeping this prefix lets `ax-swarm` clean up any leftover tasks automatically.\n", cfg.Name)
+	fmt.Fprintf(&b, "5. **Strict task naming.** Name every AX Task `%s-<step>`, where `<step>` uses only lowercase letters, digits, and `-`, starts with a letter, is at most 24 characters long, and is unique across the run. `ax create` rejects a Task name that already exists, so pick a fresh `<step>` or delete the existing Task first. Keeping this prefix lets `ax-swarm` clean up any leftover tasks automatically.\n", cfg.Name)
 	fmt.Fprintf(&b, "6. **Parallelism and isolation.** Fan out independent files, components, hypotheses, or checks across parallel swarm agents, up to %d concurrent AX Tasks. Each AX Task receives its own isolated copy of `/workspace` from the single shared Workspace snapshot; filesystem changes in one task are not visible in other tasks. Share results and coordinate fan-in through the swarm.\n", cfg.Parallel)
 	b.WriteString("7. **Handle failures actively.** If an AX Task enters `Failed` or `Crashed`, inspect it with `describe task`, diagnose the cause, and adjust the approach rather than blindly repeating the same command.\n")
 	if cfg.Keep {
@@ -89,7 +89,7 @@ func BuildSwarmPrompt(cfg Config, axBaseCmd string) string {
 	b.WriteString(". Do not poll with separate `get tasks` / `resume` calls.\n\n")
 	b.WriteString("```bash\n")
 	fmt.Fprintf(&b, "T=%s-<step>\n", cfg.Name)
-	fmt.Fprintf(&b, "%s apply -f - <<'EOF'\n", axBaseCmd)
+	fmt.Fprintf(&b, "%s create -f - <<'EOF' || exit 1\n", axBaseCmd)
 	b.WriteString("apiVersion: ax.io/v1alpha1\n")
 	b.WriteString("kind: Task\n")
 	b.WriteString("metadata:\n")

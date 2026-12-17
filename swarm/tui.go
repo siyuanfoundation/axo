@@ -1351,6 +1351,8 @@ func axErrorHint(msg, swarmName string) string {
 		return "The AX cluster could not start a sandbox (gVisor/runsc). This is an AX cluster problem, " +
 			"not an ax-swarm one: check `ax local status` and the atelet logs " +
 			"(`kubectl -n ate-system logs ds/atelet --all-containers`), or restart the local cluster."
+	case strings.Contains(lower, "alreadyexists") || strings.Contains(lower, "already exists"):
+		return fmt.Sprintf("An AX resource named %s already exists. Choose a different --name or delete the existing resources first.", swarmName)
 	case strings.Contains(lower, "preparing workspace") || strings.Contains(lower, "failed setup"):
 		return fmt.Sprintf("AX failed to set up the Workspace. Rerun with --keep to inspect it with "+
 			"`ax describe workspace %s`.", swarmName)

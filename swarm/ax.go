@@ -103,13 +103,14 @@ func (a *AX) run(ctx context.Context, stdin []byte, args ...string) (string, err
 	return stdout, nil
 }
 
-// Apply submits a JSON-encoded AX resource manifest via `ax apply -f -`.
-func (a *AX) Apply(ctx context.Context, manifest any) error {
+// Create submits a JSON-encoded AX resource manifest via `ax create -f -`.
+// AX rejects the request with AlreadyExists if the resource already exists.
+func (a *AX) Create(ctx context.Context, manifest any) error {
 	payload, err := json.Marshal(manifest)
 	if err != nil {
 		return fmt.Errorf("marshal manifest: %w", err)
 	}
-	_, err = a.run(ctx, payload, "apply", "-f", "-")
+	_, err = a.run(ctx, payload, "create", "-f", "-")
 	return err
 }
 
@@ -459,26 +460,28 @@ type SwarmEnv struct {
 }
 
 // CreateGateway creates the single shared Gateway for this swarm if it has not
-// already been created. A failed apply still marks the Gateway for cleanup,
-// because AX may have persisted it before reporting the error.
+// already been created. A failed create still marks the Gateway for cleanup
+// unless AX reported AlreadyExists, so cleanup never deletes a pre-existing
+// Gateway owned by another run.
 func (e *SwarmEnv) CreateGateway(ctx context.Context, allowHosts []string) error {
 	if e.GatewayCreated {
 		return nil
 	}
-	err := e.AX.Apply(ctx, GatewayManifest(e.Name, allowHosts))
-	e.GatewayCreated = true
+	err := e.AX.Create(ctx, GatewayManifest(e.Name, allowHosts))
+	e.GatewayCreated = !isAlreadyExists(err)
 	return err
 }
 
 // CreateWorkspace creates the single shared Workspace for this swarm if it has
-// not already been created. A failed apply still marks the Workspace for
-// cleanup, because AX may have persisted it (e.g. in a Failed phase).
+// not already been created. A failed create still marks the Workspace for
+// cleanup unless AX reported AlreadyExists, so cleanup never deletes a
+// pre-existing Workspace owned by another run.
 func (e *SwarmEnv) CreateWorkspace(ctx context.Context, cfg Config) error {
 	if e.WorkspaceCreated {
 		return nil
 	}
-	err := e.AX.Apply(ctx, WorkspaceManifest(e.Name, cfg.Image, cfg.WorkspaceSpec))
-	e.WorkspaceCreated = true
+	err := e.AX.Create(ctx, WorkspaceManifest(e.Name, cfg.Image, cfg.WorkspaceSpec))
+	e.WorkspaceCreated = !isAlreadyExists(err)
 	return err
 }
 
@@ -630,6 +633,15 @@ func isNotFound(err error) bool {
 	}
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "not found") || strings.Contains(msg, "notfound")
+}
+
+// isAlreadyExists reports whether an ax CLI error means the resource already exists.
+func isAlreadyExists(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "already exists") || strings.Contains(msg, "alreadyexists")
 }
 
 // Cleanup deletes all AX Tasks created under <name>-*, then the Workspace and Gateway,

@@ -276,7 +276,7 @@ func TestSingleWorkspaceAndGatewayPerSwarm(t *testing.T) {
 
 	var gateways, workspaces int
 	for _, c := range runner.calls {
-		if slices.Contains(c.args, "apply") {
+		if slices.Contains(c.args, "create") {
 			if strings.Contains(c.stdin, `"kind":"Gateway"`) {
 				gateways++
 			}
@@ -287,6 +287,43 @@ func TestSingleWorkspaceAndGatewayPerSwarm(t *testing.T) {
 	}
 	if gateways != 1 || workspaces != 1 {
 		t.Fatalf("created gateways=%d workspaces=%d, want 1 and 1", gateways, workspaces)
+	}
+}
+
+func TestAlreadyExistsDoesNotMarkResourceForCleanup(t *testing.T) {
+	runner := &fakeRunner{
+		handler: func(c fakeCall) (string, string, error) {
+			if slices.Contains(c.args, "create") {
+				return "", `Error: creating document 1: rpc error: code = AlreadyExists desc = gateway "swarm-dup" already exists in atespace "default"`, errors.New("exit status 1")
+			}
+			return "", "", nil
+		},
+	}
+	ax := &AX{Bin: "ax", Atespace: "default", Runner: runner}
+	env := &SwarmEnv{AX: ax, Name: "swarm-dup"}
+
+	if err := env.CreateGateway(context.Background(), nil); err == nil {
+		t.Fatalf("expected AlreadyExists error from CreateGateway")
+	}
+	if env.GatewayCreated {
+		t.Fatalf("GatewayCreated = true after AlreadyExists, want false")
+	}
+
+	img := "localhost:5001/ax-runner@sha256:" + strings.Repeat("d", 64)
+	if err := env.CreateWorkspace(context.Background(), Config{Image: img}); err == nil {
+		t.Fatalf("expected AlreadyExists error from CreateWorkspace")
+	}
+	if env.WorkspaceCreated {
+		t.Fatalf("WorkspaceCreated = true after AlreadyExists, want false")
+	}
+
+	beforeCleanup := len(runner.calls)
+	res := env.CleanupWithResult(context.Background())
+	if res.Err != nil || res.GatewayDeleted || res.WorkspaceDeleted || len(res.TasksDeleted) != 0 {
+		t.Fatalf("unexpected cleanup result for pre-existing resources: %+v", res)
+	}
+	if len(runner.calls) != beforeCleanup {
+		t.Fatalf("CleanupWithResult made %d unexpected calls on AlreadyExists", len(runner.calls)-beforeCleanup)
 	}
 }
 

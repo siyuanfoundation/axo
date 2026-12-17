@@ -385,7 +385,7 @@ func TestRenderErrorWrapsLongAXErrors(t *testing.T) {
 	defer m.cancelAgy()
 	m.width = 60
 
-	msg := "ax apply -f -: Error: applying document 1: rpc error: code = FailedPrecondition desc = preparing workspace default/swarm-tui01: internal server error: workflow failed at step CallAteletRestore: while running `runsc start`: exit status 128"
+	msg := "ax create -f -: Error: creating document 1: rpc error: code = FailedPrecondition desc = preparing workspace default/swarm-tui01: internal server error: workflow failed at step CallAteletRestore: while running `runsc start`: exit status 128"
 	rendered := m.renderError(msg, 2)
 
 	for _, line := range strings.Split(rendered, "\n") {

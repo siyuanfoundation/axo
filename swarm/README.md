@@ -115,7 +115,7 @@ ax-swarm \
 
 #### 5. Frictionless `ax` CLI execution and prompt dry-run
 
-When running a high-parallelism swarm where subagents execute many `ax apply` / `ax resume` / `ax ssh` commands, you can inspect the exact `/swarm` prompt with `--dry-run` first, then launch with `--mode auto` (or `--dangerously-skip-permissions` in trusted environments):
+When running a high-parallelism swarm where subagents execute many `ax create` / `ax resume` / `ax ssh` commands, you can inspect the exact `/swarm` prompt with `--dry-run` first, then launch with `--mode auto` (or `--dangerously-skip-permissions` in trusted environments):
 
 ```bash
 # Inspect the Workspace manifest, /swarm prompt, and agy command without creating AX resources

@@ -361,7 +361,7 @@ func WorkspaceManifest(name, image string, base map[string]any) map[string]any {
 	if setup, ok := spec["setup"].(map[string]any); ok {
 		setup["gateway"] = map[string]any{"name": name}
 	}
-	// Accept the legacy bare-list form of spec.mcp, as `ax apply` does.
+	// Accept the legacy bare-list form of spec.mcp, as `ax create` does.
 	if list, ok := spec["mcp"].([]any); ok {
 		spec["mcp"] = map[string]any{"servers": list}
 	}

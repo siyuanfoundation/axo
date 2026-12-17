@@ -122,7 +122,7 @@ func TestVerifyTaskFlowWithConfigAndScript(t *testing.T) {
 			switch {
 			case strings.Contains(joined, "ssh demo-r1 --") && strings.Contains(joined, "git -c safe.directory='*' diff"):
 				return fakePatch, "", nil
-			case strings.Contains(joined, "apply -f -"):
+			case strings.Contains(joined, "create -f -"):
 				var manifest map[string]any
 				if err := json.Unmarshal([]byte(c.stdin), &manifest); err != nil {
 					t.Errorf("invalid manifest json: %v", err)

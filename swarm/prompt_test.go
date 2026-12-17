@@ -59,7 +59,7 @@ func TestBuildSwarmPrompt(t *testing.T) {
 		"Create and start an AX Task (ONE shell call)",
 		"ax-swarm resumes them automatically",
 		"T=swarm-abc123-<step>",
-		"/Users/jbd/ax/bin/ax -a default apply -f - <<'EOF'",
+		"/Users/jbd/ax/bin/ax -a default create -f - <<'EOF' || exit 1",
 		"/Users/jbd/ax/bin/ax -a default get tasks | awk",
 		"/Users/jbd/ax/bin/ax -a default resume task \"$T\"",
 		"Execute Commands inside `/workspace` (batch them)",
@@ -84,7 +84,7 @@ func TestCreateAndStartBlockRuns(t *testing.T) {
 	state := dir + "/state"
 	script := `#!/bin/sh
 case "$*" in
-  *"apply -f -"*) cat >/dev/null; echo Suspended > "` + state + `"; echo created ;;
+  *"create -f -"*) cat >/dev/null; echo Suspended > "` + state + `"; echo created ;;
   *"get tasks"*) echo "NAME ATESPACE STATE"; echo "swarm-abc123-probe default $(cat "` + state + `")" ;;
   *"resume task"*) echo Running > "` + state + `"; echo resumed ;;
 esac

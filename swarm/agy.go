@@ -573,14 +573,14 @@ func summarizeCommand(cmdLine string) string {
 	if idx := strings.IndexByte(first, '\n'); idx >= 0 {
 		first = strings.TrimSpace(first[:idx])
 	}
-	// Make `ax apply -f -` heredocs immediately readable by extracting kind and name.
-	if strings.Contains(first, "apply -f -") {
+	// Make `ax create -f -` heredocs immediately readable by extracting kind and name.
+	if strings.Contains(first, "create -f -") {
 		kind, name := extractYAMLKindAndName(trimmed)
 		if kind != "" && name != "" {
-			return fmt.Sprintf("ax apply %s %s", kind, name)
+			return fmt.Sprintf("ax create %s %s", kind, name)
 		}
 		if name != "" {
-			return "ax apply " + name
+			return "ax create " + name
 		}
 	}
 	if len(first) > 84 {
