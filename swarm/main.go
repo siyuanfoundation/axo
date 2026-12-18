@@ -519,6 +519,9 @@ func run(args []string, stdin *os.File, stdout, stderr *os.File) int {
 	if len(args) > 0 && args[0] == "verify-task" {
 		return runVerifyTask(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "fork-task" {
+		return runForkTask(args[1:], stdout, stderr)
+	}
 	axRoot := defaultAXRoot()
 	cfg, err := parseArgs(args, axRoot, stderr)
 	if err != nil {

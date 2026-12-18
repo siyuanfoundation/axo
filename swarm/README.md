@@ -176,23 +176,33 @@ Pass `--verify <cmd>` or `--verify-script <local-file>` to run baseline clean-en
 - Passing both `--verify-script <file>` and `--verify "<cmd>"` pipes `<file>` to stdin of `sh -lc "cd /workspace && <cmd>"` to override the interpreter (e.g. `--verify-script check.rb --verify "ruby -"`).
 
 ```bash
+# ML architecture/feature search -> checkpoint fork -> low-level fine-tuning (PyTorch CPU)
 ax-swarm \
-  --name podsched-demo \
-  --workspace-config examples/podsched/workspace.json \
-  --verify-script examples/podsched/verify.py \
+  --name mlforecast-demo \
+  --workspace-config examples/mlforecast/workspace.json \
+  --verify-script examples/mlforecast/verify.py \
+  --allow-host '*.pytorch.org' \
+  --model hydrogen-l-tf-medium \
+  --effort medium \
   --verify-rounds 2 \
-  --parallel 6 \
-  "Optimize podsched/scheduler.py to minimize total nodes used across multi-dimensional CPU/memory/GPU + anti-affinity workloads within 1.0s."
+  --parallel 8 \
+  "Optimize mlforecast/model.py and mlforecast/train.py to minimize P99 latency test RMSE and save checkpoint.pt. In round 1, focus on high-level model architecture and feature selection. In round 2, fork from the single best round 1 candidate (carrying its code and checkpoint.pt) and fine-tune the learning rate, optimizer, LR schedule, and other lower-level training configs."
 ```
 
-You can also invoke the baseline verifier standalone against any running worker AX Task:
+You can also invoke the baseline verifier standalone against any running worker AX Task, or fork a new worker AX Task seeded with a winning Task's diff (including binary checkpoints):
 
 ```bash
 ax-swarm verify-task \
-  --worker podsched-demo-r1-node \
-  --workspace podsched-demo \
-  --name podsched-demo-v-r1-node \
-  --verify-script examples/podsched/verify.py
+  --worker mlforecast-demo-r1-res \
+  --workspace mlforecast-demo \
+  --name mlforecast-demo-v-r1-res \
+  --verify-script examples/mlforecast/verify.py
+
+ax-swarm fork-task \
+  --from mlforecast-demo-r1-res \
+  --to mlforecast-demo-r2-tune \
+  --workspace mlforecast-demo \
+  --gateway mlforecast-demo
 ```
 
 ### Workspace Config

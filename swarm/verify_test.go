@@ -178,7 +178,8 @@ func TestBuildSwarmPromptWithVerification(t *testing.T) {
 		"/usr/local/bin/ax-swarm verify-task --worker podsched-demo-<step> --workspace podsched-demo --name podsched-demo-v-<step> --atespace default --ax-bin /usr/bin/ax --verify-script /tmp/verify.py",
 		"Up to 2 rounds (bounded by `--parallel 6`)",
 		"Prune losing paths.",
-		"Seed the next round without task forking.",
+		"Forking from a previous Task (`fork-task`).",
+		"/usr/local/bin/ax-swarm fork-task --from podsched-demo-<source-step> --to podsched-demo-<new-step> --workspace podsched-demo --gateway podsched-demo --atespace default --ax-bin /usr/bin/ax",
 	}
 	for _, s := range required {
 		if !strings.Contains(prompt, s) {

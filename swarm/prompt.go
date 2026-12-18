@@ -178,6 +178,32 @@ func buildVerifyTaskCommandTemplate(cfg Config) string {
 	return strings.Join(parts, " ")
 }
 
+func buildForkTaskCommandTemplate(cfg Config) string {
+	bin := cfg.SelfBin
+	if bin == "" {
+		bin = "ax-swarm"
+	}
+	parts := []string{
+		shellQuote(bin),
+		"fork-task",
+		"--from", fmt.Sprintf("%s-<source-step>", cfg.Name),
+		"--to", fmt.Sprintf("%s-<new-step>", cfg.Name),
+		"--workspace", cfg.Name,
+		"--gateway", cfg.Name,
+		"--atespace", cfg.Atespace,
+	}
+	if cfg.KubeContext != "" {
+		parts = append(parts, "--context", shellQuote(cfg.KubeContext))
+	}
+	if cfg.Server != "" {
+		parts = append(parts, "--server", shellQuote(cfg.Server))
+	}
+	if cfg.AXBin != "" {
+		parts = append(parts, "--ax-bin", shellQuote(cfg.AXBin))
+	}
+	return strings.Join(parts, " ")
+}
+
 func writeVerificationSection(b *strings.Builder, cfg Config) {
 	b.WriteString("## Isolated Verification & Path Pruning\n\n")
 	b.WriteString("Verification is enabled for this swarm. Do not rely on a worker's self-reported results as final evidence: every candidate must be judged by an independent verifier AX Task that starts from the clean shared Workspace, receives only the candidate's `git diff` over `ax ssh`, and runs in isolation")
@@ -197,9 +223,13 @@ func writeVerificationSection(b *strings.Builder, cfg Config) {
 		b.WriteString("The verification script is piped into the verifier Task at verify time; workers do not have access to it inside `/workspace`.\n\n")
 	}
 
-	b.WriteString("### Iterative Exploration, Pruning, and Next-Round Seeding\n\n")
+	b.WriteString("### Iterative Exploration, Pruning, and Forking\n\n")
 	fmt.Fprintf(b, "- **Up to %d rounds (bounded by `--parallel %d`).** Choose how many distinct approaches to explore in parallel within the concurrency limit, and verify each candidate with `verify-task`.\n", cfg.VerifyRounds, cfg.Parallel)
 	b.WriteString("- **Prune losing paths.** Compare verifier outputs across candidates. Delete AX Tasks for failing or dominated candidates so only the strongest candidate(s) survive.\n")
-	b.WriteString("- **Seed the next round without task forking.** AX cannot fork a task snapshot yet. If another round is needed to beat the target or improve on the best candidate, start fresh worker AX Tasks from the shared Workspace and pass the winning candidate's approach, verifier feedback, and exported diff into their briefs (applying the winning patch inside the new worker Task if building directly on top of it), then verify the new candidates with `verify-task`.\n")
+	b.WriteString("- **Forking from a previous Task (`fork-task`).** To carry a previous Task's diff into a new AX Task (before deleting the source Task), run:\n\n")
+	b.WriteString("```bash\n")
+	b.WriteString(buildForkTaskCommandTemplate(cfg))
+	b.WriteString("\n```\n\n")
+	b.WriteString("  `fork-task` exports the source Task's `git diff`, creates and resumes the new AX Task, and applies the patch to its `/workspace` working tree (leaving `HEAD` at the Workspace baseline so `verify-task` verifies the cumulative diff).\n")
 	b.WriteString("- **Report full verification lineage.** In the final answer, summarize each round's candidates, their verifier verdicts/scores, which paths were pruned and why, and the final verified winning diff.\n\n")
 }
